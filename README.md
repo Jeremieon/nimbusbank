@@ -734,6 +734,23 @@ The two `/legacy/*` shadow endpoints are deliberately absent so API Discovery ha
 something undocumented to find. Full XC import runbook:
 [`tools/README.md`](tools/README.md).
 
+## Putting a WAF / WAAP in front
+
+Three runbooks take NimbusBank from "exposed origin" to "protected edge":
+
+- **[`DEPLOY-XC.md`](DEPLOY-XC.md)** — front the app with **F5 Distributed Cloud
+  (XC)** and turn on each WAAP module in turn (WAF, API Security, Bot Defense,
+  rate limiting / L7 DoS, Malicious User Detection), each with the exact bot to
+  fire and the before/after to show. This is the demo path.
+- **[`DEPLOY-BIGIP.md`](DEPLOY-BIGIP.md)** — put **BIG-IP (LTM)** in front as a
+  reverse proxy with one pool per microservice.
+- **[`BIGIP-API-SECURITY.md`](BIGIP-API-SECURITY.md)** — layer **Advanced WAF /
+  API protection** on that BIG-IP setup.
+
+All three point the load balancer at the single Nginx gateway, so no app change
+is needed; the XC path also reuses the generated API definition in
+[`openapi/`](openapi/) and the bots in [`nimbusbank-bots/`](nimbusbank-bots/).
+
 ## Attack & traffic simulation
 
 A bot / traffic toolkit lives in [`nimbusbank-bots/`](nimbusbank-bots/). It

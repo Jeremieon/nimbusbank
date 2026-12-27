@@ -19,6 +19,38 @@ async function request(path, options = {}) {
   return data
 }
 
+// Authenticated file download. A plain <a href> or window.open() is a browser
+// navigation: it carries cookies but NOT the Authorization header, so any route
+// guarded by get_current_user answers 401 "Missing bearer token". Fetch the
+// bytes with the header attached instead, then hand the browser a blob URL so
+// the file still lands in the Downloads folder (and still crosses the gateway
+// as a normal response, so F5 XC file-type / malware policy still inspects it).
+async function downloadFile(path, fallbackName = 'download') {
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: 'include',
+    headers: { ...authHeader() },
+  })
+  if (!res.ok) {
+    const contentType = res.headers.get('content-type') || ''
+    const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : await res.text()
+    throw new Error((data && data.detail) || (typeof data === 'string' && data) || 'Download failed')
+  }
+  // Prefer the filename the service put in Content-Disposition.
+  const disposition = res.headers.get('content-disposition') || ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
+  const name = match ? decodeURIComponent(match[1]) : fallbackName
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Give the browser a moment to start the save before dropping the blob.
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
 // auth-service — routes are bare (no /auth prefix on the service side); the
 // gateway's /api/auth/ location strips the prefix back off before proxying.
 export const auth = {
@@ -54,6 +86,11 @@ export const accounts = {
   update: (id, payload) => request(`/accounts/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   search: (q) => request(`/accounts/accounts/search?q=${encodeURIComponent(q)}`),
   statementUrl: (id, file) => `${BASE}/accounts/accounts/${id}/statement?file=${encodeURIComponent(file || 'statement.csv')}`,
+  downloadStatement: (id, file) =>
+    downloadFile(
+      `/accounts/accounts/${id}/statement?file=${encodeURIComponent(file || 'statement.csv')}`,
+      file || `statement-${id}.csv`,
+    ),
   linkExternal: (payload) => request('/accounts/accounts/link-external', { method: 'POST', body: JSON.stringify(payload) }),
 }
 
@@ -86,7 +123,10 @@ export const kyc = {
   },
   list: () => request('/kyc/kyc/documents'),
   get: (id) => request(`/kyc/kyc/${id}`),
+  // Kept for reference / direct curl testing, but the UI must use download()
+  // below: a bare link sends no Authorization header.
   downloadUrl: (id) => `${BASE}/kyc/kyc/${id}/download`,
+  download: (id, filename) => downloadFile(`/kyc/kyc/${id}/download`, filename || `kyc-document-${id}`),
   pending: () => request('/kyc/kyc/pending'),
   review: (id, status) => request(`/kyc/kyc/${id}/review`, { method: 'POST', body: JSON.stringify({ status }) }),
 }

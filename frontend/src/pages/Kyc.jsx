@@ -64,6 +64,15 @@ export default function Kyc() {
     }
   }
 
+  const onDownload = async (doc) => {
+    setError('')
+    try {
+      await kyc.download(doc.id, doc.original_filename)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   return (
     <Layout>
       <div className="page-head">
@@ -123,9 +132,14 @@ export default function Kyc() {
                 <span className={`status-badge ${d.status === 'approved' ? '' : d.status === 'rejected' ? 'failed' : 'pending'}`}>
                   {d.status}
                 </span>
-                <a href={kyc.downloadUrl(d.id)} target="_blank" rel="noreferrer" className="alt-link" style={{ margin: 0 }}>
+                <button
+                  type="button"
+                  className="alt-link"
+                  style={{ margin: 0, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                  onClick={() => onDownload(d)}
+                >
                   Download
-                </a>
+                </button>
               </span>
             </div>
           ))}

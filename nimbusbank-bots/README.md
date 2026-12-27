@@ -27,6 +27,10 @@ attacks/
   sqli_dump.py             one SQLi tautology on /accounts/search dumps all accounts
   privilege_escalation.py  register a customer, PATCH /me {role:admin}, use an admin endpoint
   app_dos.py               bounded burst of expensive /search requests to spike the console
+  sustained_dos.py         SUSTAINED, tunable L7 DoS: flood + slow-POST + big-body lanes, live 429/403 table
+browser/                   real-Chromium bots (Playwright) for Bot Defense — see browser/README.md
+  browser_session_bot.py   script-driven customer sessions through the real UI (honest/stealth/human)
+  credential_stuffing_browser.py  credential stuffing through the login FORM in a real browser
 run_all.py                 a scripted campaign: a little legit traffic + the attacks in sequence
 ```
 
@@ -70,6 +74,43 @@ NIMBUS_URL=https://nimbus.labtestdemo.com \
 
 Flags: `--rate` (approx req/s), `--concurrency` (threads), `--duration` (0 =
 until Ctrl-C), `--report-interval`, `--read-only`, `--only`, `--exclude`.
+
+## Sustained L7 DoS / rate-limit tuning
+
+`app_dos.py` fires one bounded burst and stops — fine for a quick spike, but you
+can't tune a rate-limit policy against traffic that's already over.
+`attacks/sustained_dos.py` holds a **steady** rate for a duration and prints a
+refreshing table (2xx / 429 / 403 / 5xx / err per lane), so you can leave it
+running while you move an F5 XC rate-limit or L7 DoS policy from monitor to
+blocking and watch 429/403 climb:
+
+```bash
+# all three lanes, 5 minutes, 40 req/s
+python3 attacks/sustained_dos.py --duration 300 --rate 40
+```
+
+Three lanes (`--lane`, default all):
+
+- **flood** — steady rate of the expensive SQLi-tautology `/accounts/search`;
+  volumetric L7 DoS against an unthrottled endpoint. Point a per-client
+  request-rate limit at this one.
+- **slowpost** — Slowloris-style: opens POSTs to the uncapped KYC upload and
+  dribbles the body out a few bytes a second, holding connections open. Exhausts
+  connection slots, not bandwidth — the case a plain req/s limit misses and
+  slow-request protection catches.
+- **bigbody** — a steady trickle of multi-MB uploads to the same uncapped
+  endpoint; stresses the request-size path. The fix is an XC request-body size
+  limit.
+
+## Real-browser bots (Bot Defense)
+
+Everything above sends raw HTTP, which a signature catches on the User-Agent
+alone. The bots in [`browser/`](browser/) drive a real Chromium through the
+actual React UI with Playwright, so they execute the client-side JavaScript F5 XC
+Bot Defense relies on — which is what lets you demo detection of *automated
+browsers*, not just scripts. They have their own install (Playwright + a browser)
+and their own `--profile honest|stealth|human`. See
+[`browser/README.md`](browser/README.md).
 
 ## Running it
 

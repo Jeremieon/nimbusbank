@@ -1,0 +1,10 @@
+# Dependencies for the browser-driven bots (browser/*.py) ONLY. The httpx bots
+# in attacks/ and xc/ do not need these — keep them separate so the main bots
+# image stays slim.
+#
+#   pip install -r browser/requirements-browser.txt
+#   playwright install chromium        # downloads the browser Playwright drives
+#
+# In a sandbox/CI that already ships Chromium, skip `playwright install` and set
+# PLAYWRIGHT_CHROMIUM_PATH to the existing binary instead.
+playwright>=1.44  # tested on 1.66.1; any recent 1.x works

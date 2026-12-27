@@ -745,6 +745,18 @@ a `run_all.py` campaign that runs them in sequence so the `/ops` console lights
 up. Every script maps itself to the vulnerability it drives; see
 [`nimbusbank-bots/README.md`](nimbusbank-bots/README.md).
 
+Two families target F5 XC modules the raw-HTTP bots can't exercise on their own:
+
+- **`attacks/sustained_dos.py`** — a sustained, tunable L7 load generator
+  (volumetric flood, Slowloris-style slow-POST against the uncapped KYC upload,
+  and large-body uploads) with a live 429/403 table. Leave it running while you
+  move an XC rate-limit / L7 DoS policy from monitor to blocking.
+- **[`nimbusbank-bots/browser/`](nimbusbank-bots/browser/)** — real-Chromium bots
+  (Playwright) that drive the actual React UI, so they execute the client-side JS
+  XC **Bot Defense** scores. They take `--profile honest|stealth|human`, so you
+  can show automation getting caught, naive evasion failing anyway, and genuine
+  human traffic staying allowed.
+
 Like the tests, it runs containerized via an opt-in `bots` compose profile (so
 it never starts on a normal `docker compose up`) and reaches the gateway as
 `http://gateway:80`:
@@ -839,6 +851,9 @@ docker compose run --rm bots xc/shadow_api.py              # shadow-endpoint dis
 11. ~~**Phase 9:** an F5 XC-importable OpenAPI definition covering every
     service~~ — done, via `tools/build-xc-api-spec.py` and the checked-in
     specs under `openapi/`.
-12. **Phase 7:** split across multiple environments for a realistic
+12. ~~**Phase 10:** Bot Defense + L7 DoS tooling — real-browser bots
+    (`nimbusbank-bots/browser/`) and a sustained, tunable DoS generator
+    (`attacks/sustained_dos.py`)~~ — done.
+13. **Phase 7:** split across multiple environments for a realistic
     multi-environment F5 XC deployment (e.g. separate XC namespaces for
     auth vs. accounts/transfers).

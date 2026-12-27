@@ -1,0 +1,19 @@
+# Image for the real-browser bots (browser/*.py). Separate from the main bots
+# Dockerfile so the httpx bots stay on a slim image — this one ships Chromium.
+# Uses Microsoft's Playwright image (mcr.microsoft.com), which bundles the
+# browser and its system libraries at a matching version.
+FROM mcr.microsoft.com/playwright/python:v1.48.0-jammy
+
+WORKDIR /bots
+
+# The base image already ships the `playwright` package AND a matching browser,
+# so install only httpx (for config.py's login helper) and do NOT reinstall
+# playwright over the version the bundled browser was built for.
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+ENV NIMBUS_URL=http://gateway:80
+ENTRYPOINT ["python3"]
+CMD ["browser/browser_session_bot.py"]

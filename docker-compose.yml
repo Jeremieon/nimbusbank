@@ -250,6 +250,25 @@ services:
       gateway:
         condition: service_started
 
+  # Real-browser bots (Playwright + Chromium) for the Bot Defense demo. Same
+  # "bots" profile, so it never starts on a normal `docker compose up`. Heavier
+  # image than `bots` (ships a browser), hence a separate service/Dockerfile.
+  #   Run a session bot:   docker compose run --rm browser-bots browser/browser_session_bot.py
+  #   Credential stuffing: docker compose run --rm browser-bots browser/credential_stuffing_browser.py
+  browser-bots:
+    profiles: ["bots"]
+    build:
+      context: ./nimbusbank-bots
+      dockerfile: Dockerfile.browser
+    environment:
+      NIMBUS_URL: http://gateway:80
+    volumes:
+      - ./nimbusbank-bots:/bots
+    working_dir: /bots
+    depends_on:
+      gateway:
+        condition: service_started
+
 volumes:
   db_data:
   rsa_keys:

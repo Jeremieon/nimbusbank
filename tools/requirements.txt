@@ -1,0 +1,26 @@
+# Dependencies for `build-xc-api-spec.py --offline`, which imports each service's
+# FastAPI app to read its OpenAPI document. Mirrors the union of
+# services/*/requirements.txt, minus the pieces spec generation never touches
+# (uvicorn, alembic, psycopg2).
+#
+#   python3 -m venv /tmp/nimbus-spec
+#   /tmp/nimbus-spec/bin/pip install -r tools/requirements.txt
+#   /tmp/nimbus-spec/bin/python tools/build-xc-api-spec.py --offline
+#
+# Not needed for `--from-url`, which only uses the standard library.
+fastapi==0.115.0
+sqlalchemy[asyncio]==2.0.35
+pydantic-settings==2.5.2
+python-jose[cryptography]==3.3.0
+httpx==0.27.2
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+email-validator==2.2.0
+pyotp==2.9.0
+python-multipart==0.0.9
+qrcode[pil]==7.4.2
+
+# Deliberately unpinned: services pin asyncpg==0.29.0, which has no wheel for
+# Python 3.13 and fails to build from source. Nothing connects to a database
+# during spec generation, so any version that imports is fine.
+asyncpg

@@ -30,8 +30,14 @@ export default function AccountDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  const onDownloadStatement = () => {
-    window.open(accounts.statementUrl(id), '_blank')
+  const onDownloadStatement = async () => {
+    // Authenticated fetch + blob, not window.open: a new-tab navigation sends
+    // no Authorization header and the statement route answers 401.
+    try {
+      await accounts.downloadStatement(id)
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   const onLinkExternal = async (e) => {

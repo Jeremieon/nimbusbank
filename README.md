@@ -706,6 +706,51 @@ The suite is re-runnable (it passes on repeated runs); one test is
 deliberately skipped (the support expired-token contrast, which can't be shown
 black-box — the skip reason explains why).
 
+## F5 XC API definition
+
+The seven services each publish their own `/openapi.json`, but none of those is
+directly importable into an F5 XC API Definition: the gateway strips the
+`/api/<service>` prefix before proxying, so a service's spec describes
+`/accounts/{account_id}` while XC observes
+`/api/accounts/accounts/{account_id}`. Import a raw spec and every documented
+endpoint reads as shadow.
+
+[`tools/build-xc-api-spec.py`](tools/build-xc-api-spec.py) merges all seven into
+one XC-importable document — re-prefixing paths from `gateway/nginx.conf`,
+namespacing the per-service component schemas, downgrading FastAPI's OpenAPI
+3.1.0 to the 3.0.3 XC expects, and promoting the bare `authorization` header
+into a real `bearerAuth` scheme so XC can tell authenticated endpoints from open
+ones:
+
+```bash
+python3 tools/build-xc-api-spec.py --offline                       # no stack needed
+python3 tools/build-xc-api-spec.py --from-url http://localhost     # from a running gateway
+```
+
+The generated specs are checked in at
+[`openapi/`](openapi/nimbusbank-xc-openapi.json) (46 paths / 52 operations, 34
+of them authenticated), with one-per-service variants under `openapi/by-service/`.
+The two `/legacy/*` shadow endpoints are deliberately absent so API Discovery has
+something undocumented to find. Full XC import runbook:
+[`tools/README.md`](tools/README.md).
+
+## Putting a WAF / WAAP in front
+
+Three runbooks take NimbusBank from "exposed origin" to "protected edge":
+
+- **[`DEPLOY-XC.md`](DEPLOY-XC.md)** — front the app with **F5 Distributed Cloud
+  (XC)** and turn on each WAAP module in turn (WAF, API Security, Bot Defense,
+  rate limiting / L7 DoS, Malicious User Detection), each with the exact bot to
+  fire and the before/after to show. This is the demo path.
+- **[`DEPLOY-BIGIP.md`](DEPLOY-BIGIP.md)** — put **BIG-IP (LTM)** in front as a
+  reverse proxy with one pool per microservice.
+- **[`BIGIP-API-SECURITY.md`](BIGIP-API-SECURITY.md)** — layer **Advanced WAF /
+  API protection** on that BIG-IP setup.
+
+All three point the load balancer at the single Nginx gateway, so no app change
+is needed; the XC path also reuses the generated API definition in
+[`openapi/`](openapi/) and the bots in [`nimbusbank-bots/`](nimbusbank-bots/).
+
 ## Attack & traffic simulation
 
 A bot / traffic toolkit lives in [`nimbusbank-bots/`](nimbusbank-bots/). It
@@ -716,6 +761,18 @@ SQLi dump, `PATCH /me` privilege escalation, and a bounded app-DoS burst — plu
 a `run_all.py` campaign that runs them in sequence so the `/ops` console lights
 up. Every script maps itself to the vulnerability it drives; see
 [`nimbusbank-bots/README.md`](nimbusbank-bots/README.md).
+
+Two families target F5 XC modules the raw-HTTP bots can't exercise on their own:
+
+- **`attacks/sustained_dos.py`** — a sustained, tunable L7 load generator
+  (volumetric flood, Slowloris-style slow-POST against the uncapped KYC upload,
+  and large-body uploads) with a live 429/403 table. Leave it running while you
+  move an XC rate-limit / L7 DoS policy from monitor to blocking.
+- **[`nimbusbank-bots/browser/`](nimbusbank-bots/browser/)** — real-Chromium bots
+  (Playwright) that drive the actual React UI, so they execute the client-side JS
+  XC **Bot Defense** scores. They take `--profile honest|stealth|human`, so you
+  can show automation getting caught, naive evasion failing anyway, and genuine
+  human traffic staying allowed.
 
 Like the tests, it runs containerized via an opt-in `bots` compose profile (so
 it never starts on a normal `docker compose up`) and reaches the gateway as
@@ -808,6 +865,12 @@ docker compose run --rm bots xc/shadow_api.py              # shadow-endpoint dis
     the React UI~~ — done. This is the first schema change delivered via the
     new Alembic workflow (added the `password_reset_tokens` table with no data
     loss).
-11. **Phase 7:** split across multiple environments for a realistic
+11. ~~**Phase 9:** an F5 XC-importable OpenAPI definition covering every
+    service~~ — done, via `tools/build-xc-api-spec.py` and the checked-in
+    specs under `openapi/`.
+12. ~~**Phase 10:** Bot Defense + L7 DoS tooling — real-browser bots
+    (`nimbusbank-bots/browser/`) and a sustained, tunable DoS generator
+    (`attacks/sustained_dos.py`)~~ — done.
+13. **Phase 7:** split across multiple environments for a realistic
     multi-environment F5 XC deployment (e.g. separate XC namespaces for
     auth vs. accounts/transfers).
